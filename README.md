@@ -15,12 +15,16 @@ Kanade is a batch correction method explicitly designed to disentangle batch eff
 
 #### With GPU (Recommended)
 
-`pip install --index-url https://download.pytorch.org/whl/cu124 torch torchvision torchaudio`
+`pip install --index-url https://download.pytorch.org/whl/cu124 torch`
+
+For the Python 3.12 Docker environment with CUDA 12.8, use the `cu128` wheel index:
+
+`pip install --index-url https://download.pytorch.org/whl/cu128 torch`
 
 
 #### CPU Only (Not recommended)
 
-`pip install torch torchvision torchaudio`
+`pip install torch`
 
 
 ### 2. Install Kanade
