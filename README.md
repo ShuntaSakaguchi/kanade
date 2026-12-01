@@ -5,7 +5,7 @@ Kanade is a batch correction method explicitly designed to disentangle batch eff
 
 ## Requirements / Notes
 
-- GPU is recommended. The main tested environment is PyTorch with CUDA 12.4 (cu124).
+- GPU is recommended. The Docker environment uses Python 3.12 and PyTorch with CUDA 12.8 (cu128).
 - CPU-only usage is intended to work, but it is not fully validated yet (performance may be very slow and some configurations may fail).
 
 
@@ -13,23 +13,34 @@ Kanade is a batch correction method explicitly designed to disentangle batch eff
 
 ### 1. Install PyTorch
 
-#### With GPU (Recommended)
+If PyTorch is already installed in your Python environment, skip to step 2. Otherwise, choose one command for your platform and desired build.
 
-`pip install --index-url https://download.pytorch.org/whl/cu124 torch`
+#### NVIDIA GPU (Linux or Windows)
 
-For the Python 3.12 Docker environment with CUDA 12.8, use the `cu128` wheel index:
+`python -m pip install --index-url https://download.pytorch.org/whl/cu128 torch`
 
-`pip install --index-url https://download.pytorch.org/whl/cu128 torch`
+#### CPU only
 
+On Linux or Windows, select the CPU wheel index:
 
-#### CPU Only (Not recommended)
+`python -m pip install --index-url https://download.pytorch.org/whl/cpu torch`
 
-`pip install torch`
+On macOS:
+
+`python -m pip install torch`
 
 
 ### 2. Install Kanade
 
-`pip install "git+https://github.com/ShuntaSakaguchi/kanade.git@main"`
+With Git installed, install the `main` branch in the same Python environment:
+
+`python -m pip install "git+https://github.com/ShuntaSakaguchi/kanade.git@main"`
+
+To pin Kanade to a specific release, replace `main` with a published Git tag, such as `v1.0.0`:
+
+`python -m pip install "git+https://github.com/ShuntaSakaguchi/kanade.git@v1.0.0"`
+
+To install from a local checkout, run `python -m pip install .` from the repository root.
 
 ## FAQ
 
