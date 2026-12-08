@@ -10,6 +10,7 @@ import torch.optim as optim
 import torch.nn.functional as F
 
 from .kanade_module import *
+from .kanade_module import _is_obsm_target, _obsm_target_width
 from . import kanade_config #ここでimportすると、外部から操作困難？
 
 
@@ -33,8 +34,6 @@ class Kanade():
 
         if isinstance(dim_supervised_target, int):
             dim_supervised_target = [dim_supervised_target] * len(self.supervised_dim)
-        self.dim_supervised_target = dim_supervised_target
-
         self.batch_dim = batch_dim
 
         self.dim_dict = {'scale':slice(0,1,1)}
@@ -76,6 +75,20 @@ class Kanade():
 
         else:
             raise ValueError('Choose predictor_type from "classifier" or "regressor".')
+
+        obsm_targets = {
+            index: column for index, column in enumerate(supervised_columns)
+            if _is_obsm_target(adata, column)
+        }
+        if obsm_targets:
+            if not isinstance(dim_supervised_target, list) or len(dim_supervised_target) != len(supervised_columns):
+                raise ValueError('"dim_supervised_target" must contain one entry per supervised target.')
+            dim_supervised_target = dim_supervised_target.copy()
+            self.predictor_type = self.predictor_type.copy()
+            for index, column in obsm_targets.items():
+                dim_supervised_target[index] = _obsm_target_width(adata, column)
+                self.predictor_type[index] = 'r'
+        self.dim_supervised_target = dim_supervised_target
 
         if filter_sizes is None:
             filter_sizes = [2000,400,200]

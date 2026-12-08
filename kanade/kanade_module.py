@@ -363,6 +363,12 @@ class KLDivergenceLoss(nn.Module):
         return self.weight * loss
 
 
+def _mean_squared_euclidean_distance(pred, target):
+    if pred.ndim != 2 or pred.shape != target.shape or pred.shape[1] == 1:
+        return F.mse_loss(pred, target)
+    return (pred - target).square().sum(dim=1).mean()
+
+
 class PredictorLoss(nn.Module):
     """Configure one supervised predictor per weight."""
 
@@ -419,7 +425,7 @@ class PredictorLoss(nn.Module):
                 self.predictor_loss_func.append(F.cross_entropy)
 
             elif t.upper() in ['REGRESSOR', 'R']:
-                self.predictor_loss_func.append(F.mse_loss)
+                self.predictor_loss_func.append(_mean_squared_euclidean_distance)
 
             else:
                 raise ValueError(
@@ -768,6 +774,17 @@ class Trainer_kanade():
 
 
 
+def _is_obsm_target(adata, key):
+    return key not in adata.obs.columns and key in adata.obsm
+
+
+def _obsm_target_width(adata, key):
+    shape = adata.obsm[key].shape
+    if len(shape) != 2 or shape[1] == 0:
+        raise ValueError(f"obsm target {key!r} must be a non-empty 2D matrix of targets.")
+    return shape[1]
+
+
 class DataLoader_kanade(DataLoader):
 
     def __init__(self, adata, supervised_columns, batch_column, predictor_type='classifier', batch_size=128, shuffle=True, seed=None, y_map_dict=None, *args, **kwargs):
@@ -804,7 +821,18 @@ class DataLoader_kanade(DataLoader):
         self.y_map_dict = {}
 
         for l,t in zip(supervised_columns, predictor_type):
-            if t.upper() in ['REGRESSOR','R']:
+            if _is_obsm_target(adata, l):
+                _obsm_target_width(adata, l)
+                values = adata.obsm[l]
+                if issparse(values):
+                    values = values.toarray()
+                try:
+                    values = np.asarray(values, dtype=np.float32)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(f"obsm target {l!r} must contain numeric values.") from exc
+                y_tensor_list.append(torch.tensor(values, dtype=torch.float32))
+
+            elif t.upper() in ['REGRESSOR','R']:
                 y_ = adata.obs[l].astype(np.float32)
                 y_tensor_ = torch.tensor(y_.to_numpy(), dtype=torch.float32).reshape(-1,1)
                 y_tensor_list.append(y_tensor_)

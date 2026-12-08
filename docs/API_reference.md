@@ -31,16 +31,16 @@ Kanade object class
 ### Parameters
 
 - **adata** : `anndata.AnnData`  
-  Dataset to correct. adata.X should have a raw counts matrix with `scipy.sparse.csr_matrix` format, and adata.obs must contain metadata to train predictors.
+  Dataset to correct. adata.X should have a raw counts matrix with `scipy.sparse.csr_matrix` format, and supervised targets can come from `adata.obs` or `adata.obsm`. The batch column comes from `adata.obs`.
 
-- **supervised_columns** : list of `str`  
-  List of metadata labels (other than batch) to be learned by predictors. Corresponding latent variables are created to preserve signals across conditions.
+- **supervised_columns** : `str` or list of `str`
+  Metadata targets to learn from `adata.obs` or `adata.obsm`. Each `obsm` key refers to one numeric matrix with one row per cell and one predictor for all its columns. If a name appears in both places, Kanade uses the `obs` column.
 
 - **batch_column** : `str`  
   Metadata label of batches. Corresponding latent variables are created and be corrected in batch correction process
 
-- **dim_supervised_target** : list of `int`  
-  The number of output values for each predictor. Specify the values in the same order as the labels listed in **supervised_columns**. For categorical labels, provide the number of categories; for continuous labels, use 1.　The length of list must be the same as **supervised_columns**.
+- **dim_supervised_target** : `int` or list of `int`
+  Specify one output size per target in **supervised_columns**, or pass an integer to use the same size for every target. For categorical `obs` labels, use the number of categories. For continuous `obs` labels, use 1. For `obsm` targets, Kanade infers the output size from the matrix width.
 
 - **num_batch** : `int`  
   The number of batches, it must be the same number of categories in the metadata in **batch_column**.
@@ -49,7 +49,7 @@ Kanade object class
   The numbers of latent variables corresponding to labels listed in **supervised_columns**. If an `int` is given, the same number of latent variables is assigned to each label. If a `list` is given, specify the number of latent variables for each label in the same order as in **supervised_columns**. In this case, the length of the list must match the length of **supervised_columns**.
 
 - **predictor_type** : (optional) `str` or list of `str`, default = `None`  
-  Types of predictors. Use "r" for regressors (continuous labels) and "c" for classifiers (categorical labels). If `None`, all predictors are treated as classifiers. If a single `str` value ("r" or "c") is provided, all predictors are assigned that type. If a `list` is provided, the predictor types must be specified in the same order as the labels given in supervised_columns, using "r" or "c" for each entry. In this case, the length of the list must be the same as the length of supervised_columns.
+  For `obs` targets, use "r" for regression and "c" for classification. The default is classification. A single string applies to all `obs` targets. A list must have one entry per target in **supervised_columns** order. Kanade automatically uses vector regression for `obsm` targets and averages the squared Euclidean distance across cells before applying loss weights and batch-size scaling.
 
 - **unsupervised_dim** : (optional) `int`, default = `0`  
   The number of additional latent variables without connection of predictors.
