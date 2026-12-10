@@ -198,6 +198,10 @@ def recommend_loss_weights(
     and `target_supervised` is the desired fraction of that variance
     explained under a Gaussian rate-distortion approximation.
 
+    With `common_c=True`, all supervised predictors share the largest
+    supervised classifier coefficient, or the largest regression
+    coefficient when there are no supervised classifiers.
+
     Returns
     -------
     table : pandas.DataFrame
@@ -285,7 +289,9 @@ def recommend_loss_weights(
         if ptype not in ("c", "classifier", "r", "regressor"):
             raise ValueError(f"Unknown predictor_type: {ptype}")
 
-        if role == "supervised" and _is_obsm_target(adata, col):
+        is_vector = role == "supervised" and _is_obsm_target(adata, col)
+        is_classifier = not is_vector and ptype in ("c", "classifier")
+        if is_vector:
             scale, c = _vector_regression_c(
                 _obsm_target_values(adata, col), col, k, target
             )
@@ -295,7 +301,7 @@ def recommend_loss_weights(
             if y.isna().any():
                 raise ValueError(f"{col}: missing labels.")
 
-            if ptype in ("c", "classifier"):
+            if is_classifier:
                 scale, c = _categorical_c(
                     y=y,
                     k=k,
@@ -314,6 +320,7 @@ def recommend_loss_weights(
         rows.append({
             "column": col,
             "role": role,
+            "predictor_type": "c" if is_classifier else "r",
             "dim": k,
             "target": target,
             "scale": scale,
@@ -328,10 +335,9 @@ def recommend_loss_weights(
     mask = info["role"].eq("supervised")
 
     if common_c and mask.any():
-
-        info.loc[mask, "c_used"] = (
-            info.loc[mask, "c_est"].max()
-        )
+        classifiers = mask & info["predictor_type"].eq("c")
+        reference = classifiers if classifiers.any() else mask
+        info.loc[mask, "c_used"] = info.loc[reference, "c_est"].max()
 
     # gamma / beta = c * K / S
     info["gamma_per_beta"] = (
