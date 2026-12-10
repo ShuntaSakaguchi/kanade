@@ -5,6 +5,8 @@ import pandas as pd
 from scipy.optimize import brentq
 from scipy.special import logsumexp
 
+from .kanade_module import _is_obsm_target, _obsm_target_values
+
 
 def _categorical_c(
     y,
@@ -150,6 +152,29 @@ def _categorical_c(
     return h, float(np.median(c_estimates))
 
 
+def _vector_regression_c(values, col, k, target):
+    if not len(values) or not np.isfinite(values).all():
+        raise ValueError(f"{col}: missing or nonfinite labels.")
+
+    centered = values.astype(np.float64)
+    centered -= centered.mean(axis=0)
+    variances = np.linalg.svd(centered, compute_uv=False)**2 / len(values)
+    scale = float(variances.sum())
+    if scale <= 0:
+        raise ValueError(f"{col}: zero label variance.")
+
+    # Gaussian rate-distortion under squared Euclidean loss. The
+    # distortion at water level theta is sum(min(variance, theta)).
+    fractions = variances / scale
+    theta = brentq(
+        lambda theta: np.minimum(fractions, theta).sum() - (1 - target),
+        0.0,
+        fractions.max(),
+        xtol=np.finfo(float).tiny,
+    )
+    return scale, 1 / (2 * k * theta)
+
+
 def recommend_loss_weights(
     adata,
     supervised_columns,
@@ -166,7 +191,12 @@ def recommend_loss_weights(
     seed=0,
 ):
 
-    """Estimate loss weights for each beta using all rows of `adata.obs`.
+    """Estimate loss weights for each beta using all observations.
+
+    Supervised targets found only in `adata.obsm` are treated as vector
+    regression, as in Kanade. Their scale is the sum of component variances,
+    and `target_supervised` is the desired fraction of that variance
+    explained under a Gaussian rate-distortion approximation.
 
     Returns
     -------
@@ -251,42 +281,35 @@ def recommend_loss_weights(
                 f"{col}: latent dimension must be a positive integer."
             )
 
-        y = adata.obs[col]
-
-        if y.isna().any():
-            raise ValueError(f"{col}: missing labels.")
-
         ptype = ptype.lower()
+        if ptype not in ("c", "classifier", "r", "regressor"):
+            raise ValueError(f"Unknown predictor_type: {ptype}")
 
-        if ptype in ["c", "classifier"]:
-
-            # Categorical label: cross entropy
-            scale, c = _categorical_c(
-                y=y,
-                k=k,
-                target=target,
-                rng=rng,
-                n_samples=n_samples,
-                n_layouts=n_layouts,
+        if role == "supervised" and _is_obsm_target(adata, col):
+            scale, c = _vector_regression_c(
+                _obsm_target_values(adata, col), col, k, target
             )
-
-        elif ptype in ["r", "regressor"]:
-
-            # Continuous scalar label: MSE
-            values = pd.to_numeric(y).to_numpy(dtype=float)
-            scale = float(np.var(values))
-
-            if not np.isfinite(scale) or scale <= 0:
-                raise ValueError(
-                    f"{col}: invalid or zero label variance."
-                )
-
-            c = 1 / (2 * k * (1 - target))
 
         else:
-            raise ValueError(
-                f"Unknown predictor_type: {ptype}"
-            )
+            y = adata.obs[col]
+            if y.isna().any():
+                raise ValueError(f"{col}: missing labels.")
+
+            if ptype in ("c", "classifier"):
+                scale, c = _categorical_c(
+                    y=y,
+                    k=k,
+                    target=target,
+                    rng=rng,
+                    n_samples=n_samples,
+                    n_layouts=n_layouts,
+                )
+            else:
+                values = pd.to_numeric(y).to_numpy(dtype=float)
+                scale = float(np.var(values))
+                if not np.isfinite(scale) or scale <= 0:
+                    raise ValueError(f"{col}: invalid or zero label variance.")
+                c = 1 / (2 * k * (1 - target))
 
         rows.append({
             "column": col,

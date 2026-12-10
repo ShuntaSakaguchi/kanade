@@ -785,6 +785,17 @@ def _obsm_target_width(adata, key):
     return shape[1]
 
 
+def _obsm_target_values(adata, key):
+    _obsm_target_width(adata, key)
+    values = adata.obsm[key]
+    if issparse(values):
+        values = values.toarray()
+    try:
+        return np.asarray(values, dtype=np.float32)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"obsm target {key!r} must contain numeric values.") from exc
+
+
 class DataLoader_kanade(DataLoader):
 
     def __init__(self, adata, supervised_columns, batch_column, predictor_type='classifier', batch_size=128, shuffle=True, seed=None, y_map_dict=None, *args, **kwargs):
@@ -822,14 +833,7 @@ class DataLoader_kanade(DataLoader):
 
         for l,t in zip(supervised_columns, predictor_type):
             if _is_obsm_target(adata, l):
-                _obsm_target_width(adata, l)
-                values = adata.obsm[l]
-                if issparse(values):
-                    values = values.toarray()
-                try:
-                    values = np.asarray(values, dtype=np.float32)
-                except (TypeError, ValueError) as exc:
-                    raise ValueError(f"obsm target {l!r} must contain numeric values.") from exc
+                values = _obsm_target_values(adata, l)
                 y_tensor_list.append(torch.tensor(values, dtype=torch.float32))
 
             elif t.upper() in ['REGRESSOR','R']:
